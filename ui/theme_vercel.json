@@ -1,0 +1,364 @@
+{
+  "CTk": {
+    "fg_color": [
+      "#f7f8fa",
+      "#f7f8fa"
+    ]
+  },
+  "CTkToplevel": {
+    "fg_color": [
+      "#f7f8fa",
+      "#f7f8fa"
+    ]
+  },
+  "CTkFrame": {
+    "corner_radius": 8,
+    "border_width": 0,
+    "fg_color": [
+      "#f0f2f5",
+      "#f0f2f5"
+    ],
+    "top_fg_color": [
+      "#eff1f5",
+      "#eff1f5"
+    ],
+    "border_color": [
+      "#e5e6eb",
+      "#e5e6eb"
+    ]
+  },
+  "CTkButton": {
+    "corner_radius": 8,
+    "border_width": 0,
+    "fg_color": [
+      "#2a2a2a",
+      "#2a2a2a"
+    ],
+    "hover_color": [
+      "#3d3d3d",
+      "#3d3d3d"
+    ],
+    "border_color": [
+      "#c9cdd4",
+      "#c9cdd4"
+    ],
+    "text_color": [
+      "#f7f8fa",
+      "#f7f8fa"
+    ],
+    "text_color_disabled": [
+      "#a1a1a1",
+      "#a1a1a1"
+    ]
+  },
+  "CTkLabel": {
+    "corner_radius": 0,
+    "border_width": 0,
+    "fg_color": "transparent",
+    "border_color": [
+      "#e5e6eb",
+      "#e5e6eb"
+    ],
+    "text_color": [
+      "#1d2129",
+      "#1d2129"
+    ]
+  },
+  "CTkEntry": {
+    "corner_radius": 8,
+    "border_width": 1,
+    "fg_color": [
+      "#eff1f5",
+      "#eff1f5"
+    ],
+    "border_color": [
+      "#c9cdd4",
+      "#c9cdd4"
+    ],
+    "text_color": [
+      "#1d2129",
+      "#1d2129"
+    ],
+    "placeholder_text_color": [
+      "#86909c",
+      "#86909c"
+    ]
+  },
+  "CTkCheckBox": {
+    "corner_radius": 8,
+    "border_width": 2,
+    "fg_color": [
+      "#2a2a2a",
+      "#2a2a2a"
+    ],
+    "border_color": [
+      "#c9cdd4",
+      "#c9cdd4"
+    ],
+    "hover_color": [
+      "#3d3d3d",
+      "#3d3d3d"
+    ],
+    "checkmark_color": [
+      "#f7f8fa",
+      "#f7f8fa"
+    ],
+    "text_color": [
+      "#1d2129",
+      "#1d2129"
+    ],
+    "text_color_disabled": [
+      "#a1a1a1",
+      "#a1a1a1"
+    ]
+  },
+  "CTkSwitch": {
+    "corner_radius": 1000,
+    "border_width": 0,
+    "button_length": 0,
+    "fg_color": [
+      "#c9cdd4",
+      "#c9cdd4"
+    ],
+    "progress_color": [
+      "#2a2a2a",
+      "#2a2a2a"
+    ],
+    "button_color": [
+      "#1d2129",
+      "#1d2129"
+    ],
+    "button_hover_color": [
+      "#4d4d4d",
+      "#4d4d4d"
+    ],
+    "text_color": [
+      "#1d2129",
+      "#1d2129"
+    ],
+    "text_color_disabled": [
+      "#a1a1a1",
+      "#a1a1a1"
+    ]
+  },
+  "CTkRadioButton": {
+    "corner_radius": 1000,
+    "border_width_checked": 6,
+    "border_width_unchecked": 2,
+    "fg_color": [
+      "#171717",
+      "#171717"
+    ],
+    "border_color": [
+      "#a1a1a1",
+      "#a1a1a1"
+    ],
+    "hover_color": [
+      "#333333",
+      "#333333"
+    ],
+    "text_color": [
+      "#171717",
+      "#171717"
+    ],
+    "text_color_disabled": [
+      "#a1a1a1",
+      "#a1a1a1"
+    ]
+  },
+  "CTkProgressBar": {
+    "corner_radius": 1000,
+    "border_width": 0,
+    "fg_color": [
+      "#ebebeb",
+      "#ebebeb"
+    ],
+    "progress_color": [
+      "#171717",
+      "#171717"
+    ],
+    "border_color": [
+      "#ebebeb",
+      "#ebebeb"
+    ]
+  },
+  "CTkSlider": {
+    "corner_radius": 1000,
+    "button_corner_radius": 1000,
+    "border_width": 6,
+    "button_length": 0,
+    "fg_color": [
+      "#ebebeb",
+      "#ebebeb"
+    ],
+    "progress_color": [
+      "#171717",
+      "#171717"
+    ],
+    "button_color": [
+      "#171717",
+      "#171717"
+    ],
+    "button_hover_color": [
+      "#333333",
+      "#333333"
+    ]
+  },
+  "CTkOptionMenu": {
+    "corner_radius": 8,
+    "fg_color": [
+      "#eff1f5",
+      "#eff1f5"
+    ],
+    "button_color": [
+      "#2a2a2a",
+      "#2a2a2a"
+    ],
+    "button_hover_color": [
+      "#3d3d3d",
+      "#3d3d3d"
+    ],
+    "text_color": [
+      "#1d2129",
+      "#1d2129"
+    ],
+    "text_color_disabled": [
+      "#a1a1a1",
+      "#a1a1a1"
+    ]
+  },
+  "CTkComboBox": {
+    "corner_radius": 8,
+    "border_width": 1,
+    "fg_color": [
+      "#f5f5f5",
+      "#f5f5f5"
+    ],
+    "border_color": [
+      "#ebebeb",
+      "#ebebeb"
+    ],
+    "button_color": [
+      "#ebebeb",
+      "#ebebeb"
+    ],
+    "button_hover_color": [
+      "#a1a1a1",
+      "#a1a1a1"
+    ],
+    "text_color": [
+      "#171717",
+      "#171717"
+    ],
+    "text_color_disabled": [
+      "#a1a1a1",
+      "#a1a1a1"
+    ]
+  },
+  "CTkScrollbar": {
+    "corner_radius": 1000,
+    "border_spacing": 4,
+    "fg_color": "transparent",
+    "button_color": [
+      "#c9cdd4",
+      "#c9cdd4"
+    ],
+    "button_hover_color": [
+      "#2a2a2a",
+      "#2a2a2a"
+    ]
+  },
+  "CTkSegmentedButton": {
+    "corner_radius": 8,
+    "border_width": 1,
+    "fg_color": [
+      "#eff1f5",
+      "#eff1f5"
+    ],
+    "selected_color": [
+      "#2a2a2a",
+      "#2a2a2a"
+    ],
+    "selected_hover_color": [
+      "#3d3d3d",
+      "#3d3d3d"
+    ],
+    "unselected_color": [
+      "#eff1f5",
+      "#eff1f5"
+    ],
+    "unselected_hover_color": [
+      "#e5e7eb",
+      "#e5e7eb"
+    ],
+    "text_color": [
+      "#1d2129",
+      "#1d2129"
+    ],
+    "text_color_disabled": [
+      "#a1a1a1",
+      "#a1a1a1"
+    ]
+  },
+  "CTkTextbox": {
+    "corner_radius": 8,
+    "border_width": 1,
+    "fg_color": [
+      "#eff1f5",
+      "#eff1f5"
+    ],
+    "border_color": [
+      "#c9cdd4",
+      "#c9cdd4"
+    ],
+    "text_color": [
+      "#4e5969",
+      "#4e5969"
+    ],
+    "scrollbar_button_color": [
+      "#a1a1a1",
+      "#a1a1a1"
+    ],
+    "scrollbar_button_hover_color": [
+      "#171717",
+      "#171717"
+    ]
+  },
+  "CTkScrollableFrame": {
+    "label_fg_color": [
+      "#f0f2f5",
+      "#f0f2f5"
+    ]
+  },
+  "DropdownMenu": {
+    "fg_color": [
+      "#eff1f5",
+      "#eff1f5"
+    ],
+    "hover_color": [
+      "#e5e7eb",
+      "#e5e7eb"
+    ],
+    "text_color": [
+      "#1d2129",
+      "#1d2129"
+    ]
+  },
+  "CTkFont": {
+    "macOS": {
+      "family": "SF Pro Display",
+      "size": 13,
+      "weight": "normal"
+    },
+    "Windows": {
+      "family": "Segoe UI",
+      "size": 13,
+      "weight": "normal"
+    },
+    "Linux": {
+      "family": "Inter",
+      "size": 13,
+      "weight": "normal"
+    }
+  }
+}
