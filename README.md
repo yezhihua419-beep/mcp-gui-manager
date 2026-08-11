@@ -1,6 +1,6 @@
 # MCP-GUI-Manager
 
-Windows 本地 MCP 可视化管理器（**`0.1.3` 已收敛**）。
+Windows 本地 MCP 可视化管理器（**`0.1.4` 已收敛**）。
 
 默认管理 Cursor `mcp.json`；可通过「切换」探测并选用本机 **TRAE / Claude Desktop** 等配置路径（需人工确认，非自动多端管理）。
 

@@ -118,7 +118,18 @@ class MainWindow(ctk.CTk):
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.bind("<Configure>", self._on_configure_debounce)
         self._geom_job: str | None = None
+        # 进入应用即最大化（Windows: zoomed）；先设 geometry 作还原尺寸
+        self.after_idle(self._maximize_on_start)
         self.after(80, self._bootstrap)
+
+    def _maximize_on_start(self) -> None:
+        try:
+            self.state("zoomed")
+        except Exception:  # noqa: BLE001
+            try:
+                self.attributes("-zoomed", True)
+            except Exception:  # noqa: BLE001
+                pass
 
     def _bind_shortcuts(self) -> None:
         # 全局快捷键（界面底部状态栏有提示）

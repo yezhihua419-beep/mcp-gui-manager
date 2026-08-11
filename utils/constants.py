@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 APP_NAME = "MCP-GUI-Manager"
-APP_VERSION = "0.1.3"
+APP_VERSION = "0.1.4"
 
 # 备份
 MAX_BACKUPS = 30
