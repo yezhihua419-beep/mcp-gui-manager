@@ -7,9 +7,20 @@ from pathlib import Path
 from typing import Any, Callable
 
 import customtkinter as ctk
-from tkinter import messagebox, simpledialog
+from tkinter import messagebox
 
-from ui.theme import P, font, font_caption, style_primary_button, style_secondary_button
+from ui.dialog_input import prompt_int, prompt_text
+from ui.theme import (
+    P,
+    bind_field_focus,
+    font,
+    font_caption,
+    select_bg_color,
+    select_border_color,
+    style_field,
+    style_primary_button,
+    style_secondary_button,
+)
 from utils.backup_helper import (
     BackupInfo,
     cleanup_old_backups,
@@ -34,6 +45,7 @@ class RollbackDialog(ctk.CTkToplevel):
         self._on_restored = on_restored
         self._items: list[BackupInfo] = []
         self._selected: BackupInfo | None = None
+        self._rows: list[tuple[ctk.CTkFrame, BackupInfo]] = []
 
         self.title(t("rollback_title"))
         self.geometry("660x520")
@@ -58,13 +70,18 @@ class RollbackDialog(ctk.CTkToplevel):
         filt.pack(fill="x", padx=12, pady=(0, 6))
         self._kw = ctk.CTkEntry(filt, placeholder_text=t("rollback_filter_ph"), height=30)
         self._kw.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        style_field(self._kw)
+        bind_field_focus(self._kw)
         self._date = ctk.CTkEntry(filt, placeholder_text=t("rollback_date_ph"), width=120, height=30)
         self._date.pack(side="left", padx=(0, 6))
+        style_field(self._date)
+        bind_field_focus(self._date)
         btn_f = ctk.CTkButton(filt, text=t("rollback_filter"), width=72, command=self._reload)
         btn_f.pack(side="left")
         style_secondary_button(btn_f)
 
-        self._box = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        # 避免 transparent 滚动区在部分主题落黑底，显式用面板色
+        self._box = ctk.CTkScrollableFrame(self, fg_color=P.SURFACE_1)
         self._box.pack(fill="both", expand=True, padx=12, pady=4)
 
         bar = ctk.CTkFrame(self, fg_color="transparent")
@@ -81,14 +98,36 @@ class RollbackDialog(ctk.CTkToplevel):
         self._btn_restore = ctk.CTkButton(bar, text=t("rollback_restore"), width=120, command=self._restore)
         self._btn_restore.pack(side="right")
         style_primary_button(self._btn_restore)
+        self._btn_restore.configure(state="disabled")
 
         self._reload()
+
+    def _update_selection_visuals(self) -> None:
+        for frame, info in self._rows:
+            selected = info is self._selected
+            try:
+                frame.configure(
+                    fg_color=select_bg_color() if selected else P.SURFACE_1,
+                    border_color=select_border_color() if selected else P.HAIRLINE,
+                )
+            except Exception:  # noqa: BLE001
+                pass
+        try:
+            self._btn_restore.configure(state="normal" if self._selected is not None else "disabled")
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _select(self, item: BackupInfo) -> None:
+        self._selected = item
+        self._update_selection_visuals()
 
     def _reload(self) -> None:
         for w in self._box.winfo_children():
             w.destroy()
+        self._rows = []
         self._items = list_backups(keyword=self._kw.get(), date_prefix=self._date.get())
         self._selected = None
+        self._update_selection_visuals()
         if not self._items:
             ctk.CTkLabel(
                 self._box, text=t("rollback_empty"), text_color=P.INK_MUTED, font=font(13)
@@ -103,39 +142,40 @@ class RollbackDialog(ctk.CTkToplevel):
                 border_color=P.HAIRLINE,
             )
             row.pack(fill="x", pady=4)
-            ctk.CTkLabel(
+            lbl1 = ctk.CTkLabel(
                 row, text=info.label, anchor="w", font=font(12), text_color=P.INK
-            ).pack(fill="x", padx=12, pady=(8, 2))
-            ctk.CTkLabel(
+            )
+            lbl1.pack(fill="x", padx=12, pady=(8, 2))
+            lbl2 = ctk.CTkLabel(
                 row,
                 text=str(info.path),
                 anchor="w",
                 font=font_caption(),
                 text_color=P.INK_SUBTLE,
-            ).pack(fill="x", padx=12, pady=(0, 8))
+            )
+            lbl2.pack(fill="x", padx=12, pady=(0, 8))
+            self._rows.append((row, info))
 
-            def _sel(_e=None, item=info, frame=row) -> None:
-                self._selected = item
-                for child in self._box.winfo_children():
-                    try:
-                        child.configure(border_color=P.HAIRLINE)
-                    except Exception:  # noqa: BLE001
-                        pass
-                frame.configure(border_color=P.PRIMARY)
+            def _sel(_e=None, item=info) -> None:
+                self._select(item)
 
-            row.bind("<Button-1>", _sel)
-            for child in row.winfo_children():
-                child.bind("<Button-1>", _sel)
+            def _dbl(_e=None, item=info) -> None:
+                self._select(item)
+                self._restore()
+
+            for w in (row, lbl1, lbl2):
+                w.bind("<Button-1>", _sel)
+                w.bind("<Double-Button-1>", _dbl)
 
     def _edit_note(self) -> None:
         if not self._selected:
             messagebox.showwarning(t("rollback_title"), t("rollback_pick"), parent=self)
             return
-        note = simpledialog.askstring(
+        note = prompt_text(
+            self,
             t("rollback_edit_note"),
             t("rollback_note_prompt"),
-            initialvalue=self._selected.note,
-            parent=self,
+            initial=self._selected.note,
         )
         if note is None:
             return
@@ -144,13 +184,13 @@ class RollbackDialog(ctk.CTkToplevel):
 
     def _cleanup(self) -> None:
         days = get_backup_max_age_days()
-        ans = simpledialog.askinteger(
+        ans = prompt_int(
+            self,
             t("rollback_cleanup"),
             t("rollback_cleanup_prompt", days=days),
-            initialvalue=days,
-            minvalue=1,
-            maxvalue=3650,
-            parent=self,
+            initial=days,
+            min_value=1,
+            max_value=3650,
         )
         if ans is None:
             return

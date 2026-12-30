@@ -8,13 +8,16 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import shutil
 import subprocess
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from utils.constants import APP_VERSION, DEFAULT_TEST_TIMEOUT_SEC, MCP_PROTOCOL_VERSION
 from utils.i18n import t
 from utils.logger import test_log_path
 
@@ -37,7 +40,8 @@ class TestResult:
     log_text: str = ""
 
 
-DEFAULT_TIMEOUT_SEC = 12
+DEFAULT_TIMEOUT_SEC = DEFAULT_TEST_TIMEOUT_SEC
+_TEST_LOG_KEEP = 30
 
 
 def _build_initialize_request() -> str:
@@ -46,9 +50,9 @@ def _build_initialize_request() -> str:
         "id": 1,
         "method": "initialize",
         "params": {
-            "protocolVersion": "2024-11-05",
+            "protocolVersion": MCP_PROTOCOL_VERSION,
             "capabilities": {},
-            "clientInfo": {"name": "mcp-gui-manager", "version": "0.1.1"},
+            "clientInfo": {"name": "mcp-gui-manager", "version": APP_VERSION},
         },
     }
     return json.dumps(msg, ensure_ascii=False) + "\n"
@@ -112,13 +116,17 @@ def diagnose_mcp_server(
     args = server.get("args") or []
     if not isinstance(args, list):
         steps.append(StepResult("command", False, t("test_args_bad")))
-        text = "\n".join(lines + [steps[-1].detail])
+        _log(steps[-1].detail)
+        text = "\n".join(lines)
+        _persist_test_log(text)
         return TestResult("bad_params", steps[-1].detail, steps=steps, advice=t("test_advice_bad_params"), log_text=text)
 
     env_extra = server.get("env") or {}
     if not isinstance(env_extra, dict):
         steps.append(StepResult("command", False, t("test_env_bad")))
-        text = "\n".join(lines + [steps[-1].detail])
+        _log(steps[-1].detail)
+        text = "\n".join(lines)
+        _persist_test_log(text)
         return TestResult("bad_params", steps[-1].detail, steps=steps, advice=t("test_advice_bad_params"), log_text=text)
 
     # 3) 命令可执行
@@ -221,102 +229,127 @@ def _handshake(
         _log(t("test_sent"))
     except Exception as e:  # noqa: BLE001
         _safe_kill(proc)
+        _close_pipes(proc)
         return TestResult("start_failed", t("test_stdin_fail", e=e), advice=t("test_advice_start_failed"))
 
-    deadline = time.time() + timeout_sec
+    # 单个常驻读线程 + queue 等待响应：避免旧的「每 0.35s 新开线程 readline」把延迟到达的响应行吞掉
+    lines_q: queue.Queue[str | None] = queue.Queue()
+
+    def _pump_stdout() -> None:
+        try:
+            if proc.stdout is not None:
+                for raw_line in proc.stdout:
+                    lines_q.put(raw_line)
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            lines_q.put(None)
+
+    threading.Thread(target=_pump_stdout, name="mcp-stdout-reader", daemon=True).start()
+
+    deadline = time.monotonic() + timeout_sec
     stdout_buf = ""
     stderr_buf = ""
 
     try:
-        while time.time() < deadline:
-            code = proc.poll()
-            if code is not None:
-                out, err = proc.communicate(timeout=1)
-                stdout_buf += out or ""
-                stderr_buf += err or ""
-                _log(t("test_exit_code", code=code))
-                if stderr_buf.strip():
-                    _log(f"stderr：{stderr_buf.strip()[:800]}")
-                if stdout_buf.strip():
-                    _log(f"stdout：{stdout_buf.strip()[:800]}")
-                if _try_parse_initialize_ok(stdout_buf):
-                    return TestResult("ok", t("test_ok_exit"), advice=t("test_advice_ok"))
-                extra = f" stderr: {stderr_buf.strip()[:300]}" if stderr_buf.strip() else ""
-                return TestResult(
-                    "start_failed",
-                    t("test_early_exit", code=code) + extra,
-                    advice=t("test_advice_start_failed"),
-                )
-
-            line = _readline_with_timeout(proc, remaining=deadline - time.time())
-            if line is None:
+        saw_eof = False
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                line = lines_q.get(timeout=min(0.2, remaining))
+            except queue.Empty:
                 continue
+            if line is None:
+                saw_eof = True
+                break
             stdout_buf += line
             _log(f">> {line.strip()[:500]}")
             if _try_parse_initialize_ok(line) or _try_parse_initialize_ok(stdout_buf):
                 _safe_kill(proc)
+                _close_pipes(proc)
                 return TestResult("ok", t("test_ok"), advice=t("test_advice_ok"))
 
+        if saw_eof:
+            code = proc.poll()
+            if code is None:
+                try:
+                    code = proc.wait(timeout=1)
+                except Exception:  # noqa: BLE001
+                    code = None
+            stderr_buf += _collect_remaining(proc)
+            _log(t("test_exit_code", code=code))
+            if stderr_buf.strip():
+                _log(f"stderr：{stderr_buf.strip()[:800]}")
+            if stdout_buf.strip():
+                _log(f"stdout：{stdout_buf.strip()[:800]}")
+            if _try_parse_initialize_ok(stdout_buf):
+                _close_pipes(proc)
+                return TestResult("ok", t("test_ok_exit"), advice=t("test_advice_ok"))
+            extra = f" stderr: {stderr_buf.strip()[:300]}" if stderr_buf.strip() else ""
+            _close_pipes(proc)
+            return TestResult(
+                "start_failed",
+                t("test_early_exit", code=code) + extra,
+                advice=t("test_advice_start_failed"),
+            )
+
         _safe_kill(proc)
-        try:
-            out, err = proc.communicate(timeout=1)
-            stdout_buf += out or ""
-            stderr_buf += err or ""
-        except Exception:  # noqa: BLE001
-            pass
+        stderr_buf += _collect_remaining(proc)
+        _close_pipes(proc)
         if stderr_buf.strip():
             _log(f"stderr：{stderr_buf.strip()[:800]}")
         return TestResult("timeout", t("test_timeout_msg", sec=timeout_sec), advice=t("test_advice_timeout"))
     except Exception as e:  # noqa: BLE001
         _safe_kill(proc)
+        _close_pipes(proc)
         return TestResult("start_failed", t("test_exc", e=e), advice=t("test_advice_start_failed"))
+
+
+def _close_pipes(proc: subprocess.Popen) -> None:
+    """关闭子进程管道，避免 ResourceWarning/句柄泄漏。"""
+    for stream in (proc.stdin, proc.stdout, proc.stderr):
+        try:
+            if stream is not None:
+                stream.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _collect_remaining(proc: subprocess.Popen) -> str:
+    """进程结束/被杀后收集 stderr（stdout 已由读线程消费），返回 stderr 文本。"""
+    try:
+        _out, err = proc.communicate(timeout=1)
+        return err or ""
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _persist_test_log(text: str) -> None:
     try:
         path = test_log_path()
         path.write_text(text + "\n", encoding="utf-8")
+        _prune_test_logs(keep=_TEST_LOG_KEEP)
     except OSError:
         pass
 
 
-def _readline_with_timeout(proc: subprocess.Popen, remaining: float) -> str | None:
-    if remaining <= 0:
-        return None
-    if proc.stdout is None:
-        time.sleep(min(0.1, remaining))
-        return None
-    import select
-    import sys
-
-    if sys.platform == "win32":
-        return _win_readline(proc, min(0.35, remaining))
-
-    r, _, _ = select.select([proc.stdout], [], [], min(0.35, remaining))
-    if not r:
-        return None
-    line = proc.stdout.readline()
-    return line if line else None
-
-
-def _win_readline(proc: subprocess.Popen, wait_sec: float) -> str | None:
-    import threading
-
-    result: list[str | None] = [None]
-
-    def _reader() -> None:
+def _prune_test_logs(keep: int = _TEST_LOG_KEEP) -> int:
+    """只保留最近 keep 份 test_*.log，避免测试日志无限累积。"""
+    folder = test_log_path().parent
+    try:
+        files = sorted(folder.glob("test_*.log"), key=lambda p: p.stat().st_mtime, reverse=True)
+    except OSError:
+        return 0
+    removed = 0
+    for old in files[keep:]:
         try:
-            assert proc.stdout is not None
-            result[0] = proc.stdout.readline()
-        except Exception:  # noqa: BLE001
-            result[0] = None
-
-    th = threading.Thread(target=_reader, daemon=True)
-    th.start()
-    th.join(timeout=wait_sec)
-    if th.is_alive():
-        return None
-    return result[0]
+            old.unlink(missing_ok=True)
+            removed += 1
+        except OSError:
+            continue
+    return removed
 
 
 def _try_parse_initialize_ok(text: str) -> bool:

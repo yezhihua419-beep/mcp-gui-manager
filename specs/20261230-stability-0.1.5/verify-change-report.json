@@ -1,0 +1,95 @@
+{
+  "tool": "dev-standard/verify.py",
+  "standard_version": "0.1.19",
+  "project": "D:\\github\\mcp-gui-manager",
+  "started_at": "2026-12-30T12:30:33+08:00",
+  "finished_at": "2026-12-30T12:30:51+08:00",
+  "elapsed_sec": 18.27,
+  "mode": "run",
+  "gate": "change",
+  "allow_empty": false,
+  "allow_no_test": false,
+  "static": {
+    "errors": [],
+    "warnings": []
+  },
+  "preflight": {
+    "ok": true,
+    "mode": "feature",
+    "project": "D:\\github\\mcp-gui-manager",
+    "target": "specs/20261230-stability-0.1.5/SPEC.md",
+    "errors": [],
+    "warnings": [],
+    "info": [
+      "标准版本一致：0.1.19",
+      "SPEC 状态：done"
+    ]
+  },
+  "coverage": null,
+  "selected": [
+    {
+      "name": "unit-tests",
+      "type": "unit",
+      "required_for": "change",
+      "source": "checks"
+    },
+    {
+      "name": "smoke-0.1.2",
+      "type": "smoke",
+      "required_for": "change",
+      "source": "checks"
+    },
+    {
+      "name": "smoke-0.1.3",
+      "type": "smoke",
+      "required_for": "change",
+      "source": "checks"
+    }
+  ],
+  "commands": [
+    {
+      "name": "unit-tests",
+      "command": ".venv\\Scripts\\python.exe -m unittest discover -s tests -v",
+      "type": "unit",
+      "required_for": "change",
+      "source": "checks",
+      "status": "pass",
+      "exit_code": 0,
+      "elapsed_sec": 15.27,
+      "detail": "通过（15.3s）"
+    },
+    {
+      "name": "smoke-0.1.2",
+      "command": ".venv\\Scripts\\python.exe scripts\\smoke_0_1_2.py",
+      "type": "smoke",
+      "required_for": "change",
+      "source": "checks",
+      "status": "pass",
+      "exit_code": 0,
+      "elapsed_sec": 0.67,
+      "detail": "通过（0.7s）"
+    },
+    {
+      "name": "smoke-0.1.3",
+      "command": ".venv\\Scripts\\python.exe scripts\\smoke_0_1_3.py",
+      "type": "smoke",
+      "required_for": "change",
+      "source": "checks",
+      "status": "pass",
+      "exit_code": 0,
+      "elapsed_sec": 2.31,
+      "detail": "通过（2.3s）"
+    }
+  ],
+  "notes": [],
+  "summary": {
+    "selected": 3,
+    "executed": 3,
+    "passed": 3,
+    "failed": 0,
+    "timeout": 0,
+    "error": 0,
+    "static_errors": 0,
+    "exit_code": 0
+  }
+}

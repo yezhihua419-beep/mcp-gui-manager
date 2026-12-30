@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""左侧 MCP 服务列表：搜索、批量勾选、未保存红点、禁用淡化。"""
+"""左侧 MCP 服务列表：搜索、批量勾选（计数/全选/清空）、未保存红点、禁用淡化。"""
 
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ from ui.theme import (
     select_bg_color,
     select_border_color,
     style_field,
+    style_ghost_button,
+    style_secondary_button,
 )
 from utils.i18n import t
 
@@ -37,7 +39,6 @@ class ListPanel(ctk.CTkFrame):
         self._checked: set[str] = set()
         self._filter = ""
         self._anchor: str | None = None  # Shift 区间锚点
-        self._collapsed = False
 
         head = ctk.CTkFrame(self, fg_color="transparent")
         head.pack(fill="x", padx=14, pady=(14, 2))
@@ -49,19 +50,19 @@ class ListPanel(ctk.CTkFrame):
         self._count_label.pack(side="right")
 
         self._sub = ctk.CTkLabel(self, text="", text_color=P.INK_SUBTLE, font=font_caption())
-        self._sub.pack(anchor="w", padx=14, pady=(0, 4))
+        self._sub.pack(anchor="w", padx=14, pady=(0, 2))
 
         self._dirty_bar = ctk.CTkLabel(
             self, text="", text_color=P.DIRTY_FG, font=font_caption()
         )
-        self._dirty_bar.pack(anchor="w", padx=14, pady=(0, 4))
+        self._dirty_bar.pack(anchor="w", padx=14, pady=(0, 2))
 
         self._search = ctk.CTkEntry(
             self,
             height=30,
             placeholder_text=t("list_search_ph"),
         )
-        self._search.pack(fill="x", padx=12, pady=(0, 6))
+        self._search.pack(fill="x", padx=12, pady=(0, 4))
         style_field(self._search)
         bind_field_focus(self._search)
         self._search.bind("<KeyRelease>", self._on_search)
@@ -71,19 +72,61 @@ class ListPanel(ctk.CTkFrame):
         )
         self._hint_keys.pack(anchor="w", padx=14, pady=(0, 4))
 
+        # 批量勾选区：贴近列表底部（计数/全选/清空 + 主窗放入 6 个批量按钮）
+        self.batch_area = ctk.CTkFrame(self, fg_color="transparent")
+        self.batch_area.pack(side="bottom", fill="x", padx=10, pady=(4, 8))
+        check_bar = ctk.CTkFrame(self.batch_area, fg_color="transparent")
+        check_bar.pack(fill="x", padx=2, pady=(0, 4))
+        self._checked_label = ctk.CTkLabel(
+            check_bar, text="", text_color=P.INK_SUBTLE, font=font_caption(), fg_color="transparent"
+        )
+        self._checked_label.pack(side="left")
+        self._btn_check_none = ctk.CTkButton(
+            check_bar, text="", width=46, height=24, command=self.clear_checked
+        )
+        self._btn_check_none.pack(side="right")
+        style_ghost_button(self._btn_check_none)
+        self._btn_check_all = ctk.CTkButton(
+            check_bar, text="", width=46, height=24, command=self.select_all_checked
+        )
+        self._btn_check_all.pack(side="right", padx=(0, 4))
+        style_ghost_button(self._btn_check_all)
+
+        self.batch_buttons_frame = ctk.CTkFrame(self.batch_area, fg_color="transparent")
+        self.batch_buttons_frame.pack(fill="x")
+
         self._listbox = ctk.CTkScrollableFrame(self, fg_color=P.SURFACE_1, width=220)
-        self._listbox.pack(fill="both", expand=True, padx=10, pady=(0, 12))
+        self._listbox.pack(fill="both", expand=True, padx=10, pady=(0, 4))
         self._row_widgets: list[Any] = []
         self.apply_language()
+
+    def _refresh_counts(self) -> None:
+        n = len(self._servers)
+        m = len(self._checked)
+        count_txt = t("list_count_selected", n=n, m=m) if m else t("list_count", n=n)
+        self._count_label.configure(text=count_txt, text_color=P.INK_SUBTLE)
+        self._checked_label.configure(text=t("batch_checked_count", m=m), text_color=P.INK_SUBTLE)
+        try:
+            self._btn_check_all.configure(state="normal" if self._servers else "disabled")
+            self._btn_check_none.configure(state="normal" if m else "disabled")
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _notify_selection_change(self) -> None:
+        self._refresh_counts()
+        if self._on_selection_change:
+            self._on_selection_change()
 
     def apply_language(self) -> None:
         self._title.configure(text=t("list_title"), text_color=P.INK)
         self._sub.configure(text=t("list_sub"), text_color=P.INK_SUBTLE)
-        self._count_label.configure(text=t("list_count", n=len(self._servers)), text_color=P.INK_SUBTLE)
         self._hint_keys.configure(text=t("list_keys_hint"), text_color=P.INK_TERTIARY)
         self._search.configure(placeholder_text=t("list_search_ph"))
+        self._btn_check_all.configure(text=t("list_check_all"))
+        self._btn_check_none.configure(text=t("list_check_none"))
         style_field(self._search)
         self._refresh_dirty_bar()
+        self._refresh_counts()
         self._rebuild()
 
     def apply_theme(self) -> None:
@@ -92,7 +135,12 @@ class ListPanel(ctk.CTkFrame):
             self._listbox.configure(fg_color=P.SURFACE_1)
         except Exception:  # noqa: BLE001
             pass
+        self._title.configure(text_color=P.INK)
+        self._sub.configure(text_color=P.INK_SUBTLE)
+        self._hint_keys.configure(text_color=P.INK_TERTIARY)
         style_field(self._search)
+        style_ghost_button(self._btn_check_all)
+        style_ghost_button(self._btn_check_none)
         self.apply_language()
 
     def focus_search(self) -> None:
@@ -120,9 +168,11 @@ class ListPanel(ctk.CTkFrame):
             self._selected = select_name
         elif self._selected and self._selected not in valid:
             self._selected = None
-        self._count_label.configure(text=t("list_count", n=len(self._servers)))
         self._refresh_dirty_bar()
+        self._refresh_counts()
         self._rebuild()
+        if self._on_selection_change:
+            self._on_selection_change()
 
     def get_selected_name(self) -> str | None:
         return self._selected
@@ -130,11 +180,24 @@ class ListPanel(ctk.CTkFrame):
     def get_checked_names(self) -> list[str]:
         return [s["name"] for s in self._servers if s["name"] in self._checked]
 
+    def get_visible_names(self) -> list[str]:
+        return [s["name"] for s in self._filtered()]
+
+    def set_checked_names(self, names: list[str] | set[str]) -> None:
+        valid = {s["name"] for s in self._servers}
+        self._checked = set(names) & valid
+        self._rebuild()
+        self._notify_selection_change()
+
+    def select_all_checked(self) -> None:
+        self._checked.update(self.get_visible_names())
+        self._rebuild()
+        self._notify_selection_change()
+
     def clear_checked(self) -> None:
         self._checked.clear()
         self._rebuild()
-        if self._on_selection_change:
-            self._on_selection_change()
+        self._notify_selection_change()
 
     def _on_search(self, *_a: Any) -> None:
         self._filter = self._search.get().strip().lower()
@@ -149,6 +212,7 @@ class ListPanel(ctk.CTkFrame):
                 [
                     str(s.get("name") or ""),
                     str(s.get("command") or ""),
+                    str(s.get("url") or ""),
                     str(s.get("description") or ""),
                     " ".join(str(a) for a in (s.get("args") or [])),
                 ]
@@ -233,8 +297,7 @@ class ListPanel(ctk.CTkFrame):
                     self._checked.add(n)
                 else:
                     self._checked.discard(n)
-                if self._on_selection_change:
-                    self._on_selection_change()
+                self._notify_selection_change()
 
             chk = ctk.CTkCheckBox(top, text="", width=22, variable=var, command=_toggle)
             chk.pack(side="left")
@@ -275,9 +338,8 @@ class ListPanel(ctk.CTkFrame):
                             self._checked.add(nm)
                     except ValueError:
                         self._checked.add(n)
-                    if self._on_selection_change:
-                        self._on_selection_change()
                     self._rebuild()
+                    self._notify_selection_change()
                     self._on_select(n)
                     return
                 if ctrl:
@@ -286,9 +348,8 @@ class ListPanel(ctk.CTkFrame):
                     else:
                         self._checked.add(n)
                     self._anchor = n
-                    if self._on_selection_change:
-                        self._on_selection_change()
                     self._rebuild()
+                    self._notify_selection_change()
                     self._on_select(n)
                     return
                 self._anchor = n

@@ -14,6 +14,9 @@ from pathlib import Path
 
 from utils.app_paths import backup_dir
 from utils.constants import DEFAULT_BACKUP_MAX_AGE_DAYS, MAX_BACKUPS
+from utils.prefs import get_backup_max_age_days
+
+_SIDECAR_KEEP = 5
 
 
 @dataclass
@@ -86,11 +89,30 @@ def make_timestamped_backup(source: Path, note: str = "") -> Path | None:
     try:
         side = source.with_name(f"{source.name}.bak_{stamp}")
         shutil.copy2(source, side)
+        _prune_side_backups(source)
     except OSError:
         pass
 
-    prune_backups()
+    # 自动清理遵循用户偏好天数（不再固定 30 天）
+    prune_backups(max_age_days=get_backup_max_age_days())
     return dest
+
+
+def _prune_side_backups(source: Path, keep: int = _SIDECAR_KEEP) -> None:
+    """配置目录旁的 mcp.json.bak_* 旁路备份只保留最新 keep 份，避免无限增长。"""
+    try:
+        sides = sorted(
+            source.parent.glob(f"{source.name}.bak_*"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+    except OSError:
+        return
+    for old in sides[keep:]:
+        try:
+            old.unlink(missing_ok=True)
+        except OSError:
+            continue
 
 
 def prune_backups(

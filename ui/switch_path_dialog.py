@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import queue
+import threading
 from pathlib import Path
 from typing import Any, Callable
 
@@ -35,6 +37,8 @@ class SwitchPathDialog(ctk.CTkToplevel):
         self.configure(fg_color=P.CANVAS)
         self.transient(master)
         self.grab_set()
+        self.bind("<Escape>", lambda _e: self.destroy())
+        self.protocol("WM_DELETE_WINDOW", self.destroy)
 
         tip = ctk.CTkLabel(
             self,
@@ -60,21 +64,70 @@ class SwitchPathDialog(ctk.CTkToplevel):
         self._status = ctk.CTkLabel(self, text="", text_color=P.INK_TERTIARY, font=font_caption())
         self._status.pack(fill="x", padx=14, pady=(0, 10))
 
+        self._detect_token = 0
         self.after(50, self._reload)
 
     def _lang(self) -> str:
         return get_language()
 
     def _reload(self) -> None:
+        """后台线程探测本机客户端，主线程轮询渲染（不阻塞 UI）。"""
         for w in self._box.winfo_children():
             w.destroy()
+        ctk.CTkLabel(
+            self._box,
+            text=t("detect_scanning"),
+            text_color=P.INK_SUBTLE,
+            font=font_caption(),
+        ).pack(anchor="w", padx=8, pady=14)
+        self._detect_token += 1
+        token = self._detect_token
         self._status.configure(text=t("detect_scanning"))
-        self.update_idletasks()
         try:
-            items = detect_clients()
-        except Exception as e:  # noqa: BLE001
-            self._status.configure(text=t("detect_fail", e=e))
-            return
+            self._btn_refresh.configure(state="disabled")
+        except Exception:  # noqa: BLE001
+            pass
+
+        q: "queue.Queue[tuple[str, Any]]" = queue.Queue()
+
+        def worker() -> None:
+            try:
+                q.put(("ok", detect_clients()))
+            except Exception as e:  # noqa: BLE001
+                q.put(("err", e))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+        def poll() -> None:
+            try:
+                if not self.winfo_exists():
+                    return
+            except Exception:  # noqa: BLE001
+                return
+            try:
+                kind, payload = q.get_nowait()
+            except queue.Empty:
+                try:
+                    self.after(60, poll)
+                except Exception:  # noqa: BLE001
+                    pass
+                return
+            if token != self._detect_token:
+                return
+            try:
+                self._btn_refresh.configure(state="normal")
+            except Exception:  # noqa: BLE001
+                pass
+            if kind == "err":
+                self._status.configure(text=t("detect_fail", e=payload))
+                return
+            self._render_items(payload)
+
+        self.after(30, poll)
+
+    def _render_items(self, items: list[DetectedClient]) -> None:
+        for w in self._box.winfo_children():
+            w.destroy()
         if not items:
             ctk.CTkLabel(
                 self._box,
@@ -147,7 +200,7 @@ class SwitchPathDialog(ctk.CTkToplevel):
 
         def _use(p: Path = item.config_path) -> None:
             if not p.exists():
-                if not messagebox.askyesno(t("detect_use_missing_title"), t("detect_use_missing_body")):
+                if not messagebox.askyesno(t("detect_use_missing_title"), t("detect_use_missing_body"), parent=self):
                     return
             self._on_select(p)
             self.destroy()
@@ -156,11 +209,11 @@ class SwitchPathDialog(ctk.CTkToplevel):
             try:
                 create_empty_mcp_config(item.config_path)
             except FileExistsError:
-                messagebox.showinfo(t("detect_create_exists_title"), t("detect_create_exists_body"))
+                messagebox.showinfo(t("detect_create_exists_title"), t("detect_create_exists_body"), parent=self)
             except OSError as e:
-                messagebox.showerror(t("detect_create_fail_title"), str(e))
+                messagebox.showerror(t("detect_create_fail_title"), str(e), parent=self)
                 return
-            messagebox.showinfo(t("detect_create_ok_title"), t("detect_create_ok_body", path=item.config_path))
+            messagebox.showinfo(t("detect_create_ok_title"), t("detect_create_ok_body", path=item.config_path), parent=self)
             self._on_select(item.config_path)
             self.destroy()
 
@@ -185,6 +238,7 @@ class SwitchPathDialog(ctk.CTkToplevel):
 
     def _browse(self) -> None:
         p = filedialog.askopenfilename(
+            parent=self,
             title=t("wizard_browse"),
             filetypes=[(t("file_json"), "*.json"), (t("file_all"), "*.*")],
         )
